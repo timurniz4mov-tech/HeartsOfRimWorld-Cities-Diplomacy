@@ -25,12 +25,19 @@ jobs:
         run: |
           $archive = Join-Path $env:RUNNER_TEMP 'source.tar.xz'
           $sourceRoot = Join-Path $env:RUNNER_TEMP 'source'
-          $encoded = (Get-Content -Raw '.source/source.tar.xz.b64').Trim()
-          [IO.File]::WriteAllBytes($archive, [Convert]::FromBase64String($encoded))
+          $parts = 1..6 | ForEach-Object { Get-Content -Raw ('.source/parts/{0:D2}.txt' -f $_) }
+          $encoded = ($parts -join '').Trim()
+          if ($encoded.Length -ne 17432) { throw "Source base64 length mismatch: $($encoded.Length)." }
+          $bytes = [Convert]::FromBase64String($encoded)
+          $sha = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes)).ToLowerInvariant()
+          if ($sha -ne 'd101a8b3dd8ab566161d26b348365571e3000c56be848665d53aca64a653c52b') {
+            throw "Source archive checksum mismatch: $sha"
+          }
+          [IO.File]::WriteAllBytes($archive, $bytes)
           New-Item -ItemType Directory -Force -Path $sourceRoot | Out-Null
           tar -xJf $archive -C $sourceRoot
           if (-not (Test-Path (Join-Path $sourceRoot 'Source/HRCT.csproj'))) {
-            throw 'Source/HRCT.csproj was not extracted from the source archive.'
+            throw 'Source/HRCT.csproj was not extracted from the verified source archive.'
           }
           'PROJECT_ROOT=' + $sourceRoot | Out-File -FilePath $env:GITHUB_ENV -Append
 
