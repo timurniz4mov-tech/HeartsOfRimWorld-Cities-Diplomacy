@@ -39,6 +39,15 @@ jobs:
           if (-not (Test-Path (Join-Path $sourceRoot 'Source/HRCT.csproj'))) {
             throw 'Source/HRCT.csproj was not extracted from the verified source archive.'
           }
+          # Apply RimWorld 1.7 namespace and implicit-conversion fixes before compiling.
+          $sourceFile = Join-Path $sourceRoot 'Source/HRCT_Mod.cs'
+          $code = Get-Content -Raw $sourceFile
+          if ($code -notmatch 'using RimWorld\\.Planet;') {
+            $code = $code -replace 'using RimWorld;\\r?\\n', "using RimWorld;`r`nusing RimWorld.Planet;`r`n"
+          }
+          $code = $code.Replace('TipSignal.op_Implicit((TaggedString)', '(TipSignal)(TaggedString)')
+          Set-Content -Path $sourceFile -Value $code -Encoding utf8 -NoNewline
+          if ($code.Contains('TipSignal.op_Implicit(')) { throw 'TipSignal conversion patch did not apply.' }
           'PROJECT_ROOT=' + $sourceRoot | Out-File -FilePath $env:GITHUB_ENV -Append
 
       - name: Restore and compile for RimWorld 1.7
