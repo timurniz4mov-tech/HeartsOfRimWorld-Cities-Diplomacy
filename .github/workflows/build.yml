@@ -42,8 +42,8 @@ jobs:
           # Apply RimWorld 1.7 namespace and implicit-conversion fixes before compiling.
           $sourceFile = Join-Path $sourceRoot 'Source/HRCT_Mod.cs'
           $code = Get-Content -Raw $sourceFile
-          if ($code -notmatch 'using RimWorld\\.Planet;') {
-            $code = $code -replace 'using RimWorld;\\r?\\n', "using RimWorld;`r`nusing RimWorld.Planet;`r`n"
+          if (-not $code.Contains('using RimWorld.Planet;')) {
+            $code = $code.Replace('using RimWorld;', "using RimWorld;`r`nusing RimWorld.Planet;")
           }
           $code = $code.Replace('TipSignal.op_Implicit((TaggedString)', '(TipSignal)(TaggedString)')
           Set-Content -Path $sourceFile -Value $code -Encoding utf8 -NoNewline
