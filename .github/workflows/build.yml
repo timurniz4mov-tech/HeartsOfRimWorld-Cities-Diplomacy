@@ -1,0 +1,60 @@
+name: Build HoR Cities Diplomacy 1.0
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install .NET SDK 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Restore source archive
+        shell: pwsh
+        run: |
+          $archive = Join-Path $env:RUNNER_TEMP 'source.tar.xz'
+          $sourceRoot = Join-Path $env:RUNNER_TEMP 'source'
+          $encoded = (Get-Content -Raw '.source/source.tar.xz.b64').Trim()
+          [IO.File]::WriteAllBytes($archive, [Convert]::FromBase64String($encoded))
+          New-Item -ItemType Directory -Force -Path $sourceRoot | Out-Null
+          tar -xJf $archive -C $sourceRoot
+          if (-not (Test-Path (Join-Path $sourceRoot 'Source/HRCT.csproj'))) {
+            throw 'Source/HRCT.csproj was not extracted from the source archive.'
+          }
+          'PROJECT_ROOT=' + $sourceRoot | Out-File -FilePath $env:GITHUB_ENV -Append
+
+      - name: Restore and compile for RimWorld 1.7
+        shell: pwsh
+        run: dotnet build "$env:PROJECT_ROOT/Source/HRCT.csproj" --configuration Release --output "$env:RUNNER_TEMP/mod/1.7/Assemblies" -v minimal
+
+      - name: Assemble installable mod
+        shell: pwsh
+        run: |
+          $package = Join-Path $env:RUNNER_TEMP 'package/HoR_Cities_Diplomacy'
+          New-Item -ItemType Directory -Force -Path $package | Out-Null
+          Copy-Item "$env:PROJECT_ROOT/About" $package -Recurse -Force
+          New-Item -ItemType Directory -Force -Path (Join-Path $package '1.7/Assemblies') | Out-Null
+          Copy-Item (Join-Path $env:RUNNER_TEMP 'mod/1.7/Assemblies/HRCT.dll') (Join-Path $package '1.7/Assemblies/') -Force
+          if (-not (Test-Path (Join-Path $package '1.7/Assemblies/HRCT.dll'))) {
+            throw 'Compiled HRCT.dll is missing.'
+          }
+          Compress-Archive -Path $package -DestinationPath (Join-Path $env:RUNNER_TEMP 'HoR_Cities_Diplomacy_1.0_RimWorld_1.7.zip') -Force
+
+      - name: Upload installable mod ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: HoR-Cities-Diplomacy-1.0-RimWorld-1.7
+          path: ${{ runner.temp }}/HoR_Cities_Diplomacy_1.0_RimWorld_1.7.zip
+          if-no-files-found: error
+          retention-days: 30
