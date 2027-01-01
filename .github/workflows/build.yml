@@ -46,6 +46,16 @@ jobs:
             $code = $code.Replace('using RimWorld;', "using RimWorld;`r`nusing RimWorld.Planet;")
           }
           $code = $code.Replace('TipSignal.op_Implicit((TaggedString)', '(TipSignal)(TaggedString)')
+          $lines = $code -split "`r?`n"
+          for ($i = 0; $i -lt $lines.Length; $i++) {
+            if ($lines[$i].Contains('TooltipHandler.TipRegion(')) {
+              $semicolon = $lines[$i].LastIndexOf(';')
+              if ($semicolon -gt 0 -and $lines[$i][$semicolon - 1] -eq ')') {
+                $lines[$i] = $lines[$i].Remove($semicolon - 1, 1)
+              }
+            }
+          }
+          $code = $lines -join "`r`n"
           Set-Content -Path $sourceFile -Value $code -Encoding utf8 -NoNewline
           if ($code.Contains('TipSignal.op_Implicit(')) { throw 'TipSignal conversion patch did not apply.' }
           'PROJECT_ROOT=' + $sourceRoot | Out-File -FilePath $env:GITHUB_ENV -Append
